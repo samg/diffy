@@ -548,6 +548,18 @@ baz
         end
       end
 
+      it "should not drop lines when the only difference is a trailing newline" do
+        expect(Diffy::Diff.new("1\n2", "1\n2\n").to_s(:html)).to eq <<-DIFF
+<div class="diff">
+  <ul>
+    <li class="unchanged"><span>1</span></li>
+    <li class="del"><del>2</del></li>
+    <li class="ins"><ins>2</ins></li>
+  </ul>
+</div>
+        DIFF
+      end
+
       it "should do highlighting on the last line when there's no trailing newlines" do
         s1 = "foo\nbar\nbang"
         s2 = "foo\nbar\nbangleize"

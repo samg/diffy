@@ -78,7 +78,18 @@ module Diffy
             hi1 = reconstruct_characters(line_diff, '-')
             hi2 = reconstruct_characters(line_diff, '+')
             processed << (index + 1)
-            [hi1, hi2]
+            # When the two sides of the change have identical visible content
+            # (e.g. the only difference is a trailing newline, whose marker was
+            # stripped above), the character-level diff is empty and the
+            # reconstruction yields nothing. Fall back to emitting the chunks
+            # verbatim so the lines are not dropped from the output. With
+            # :ignore_crlf an empty character diff instead means the lines are
+            # genuinely equal (only CRLF differed), so they should be dropped.
+            if hi1.empty? && hi2.empty? && !@options[:ignore_crlf]
+              [ERB::Util.h(chunk1), ERB::Util.h(chunk2)]
+            else
+              [hi1, hi2]
+            end
           end
         else
           ERB::Util.h(chunk1)
