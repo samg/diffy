@@ -4,6 +4,7 @@ module Diffy
       :diff => '-U10000',
       :source => 'strings',
       :include_diff_info => false,
+      :suppress_no_newline_marker => false,
       :include_plus_and_minus_in_html => false,
       :context => nil,
       :allow_empty_diff => true,
@@ -30,6 +31,7 @@ module Diffy
     # +:source+::  Either _strings_ or _files_.  Determines whether string1
     #              and string2 should be interpreted as strings or file paths.
     # +:include_diff_info+::    Include diff header info
+    # +:suppress_no_newline_marker+::    Hide missing newline annotations in unified output.
     # +:include_plus_and_minus_in_html+::    Show the +, -, ' ' at the
     #                                        beginning of lines in html output.
     def initialize(string1, string2, options = {})
@@ -77,20 +79,25 @@ module Diffy
     end
 
     def each
-      lines = case @options[:include_diff_info]
-      when false
-        # this "primes" the diff and sets up the paths we'll reference below.
-        diff
+      lines = diff.split("\n")
 
+      if @options[:suppress_no_newline_marker]
+        # The text of a missing newline annotation depends on the locale.
+        # In a unified hunk, source lines always have a space, + or - prefix.
+        in_hunk = false
+        lines.reject! do |line|
+          in_hunk ||= line =~ /\A@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/
+          in_hunk && line.start_with?("\\ ")
+        end
+      end
+
+      unless @options[:include_diff_info]
         # caching this regexp improves the performance of the loop by a
         # considerable amount.
         regexp = /^(--- "?#{@paths[0]}"?|\+\+\+ "?#{@paths[1]}"?|@@|\\\\)/
-
-        diff.split("\n").reject{|x| x =~ regexp }.map {|line| line + "\n" }
-
-      when true
-        diff.split("\n").map {|line| line + "\n" }
+        lines.reject!{|line| line =~ regexp }
       end
+      lines.map!{|line| line + "\n" }
 
       if block_given?
         lines.each{|line| yield line}
