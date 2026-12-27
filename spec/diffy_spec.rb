@@ -27,6 +27,14 @@ describe Diffy::Diff do
       DIFF
     end
 
+    it "can hide missing newline markers without editing the source files" do
+      left, right = tempfile("old"), tempfile("new")
+      diff = Diffy::Diff.new(left, right, :source => 'files', :suppress_no_newline_marker => true)
+      expect(diff.to_s).to eq("-old\n+new\n")
+      expect(File.read(left)).to eq("old")
+      expect(File.read(right)).to eq("new")
+    end
+
     it "should accept file paths with spaces as arguments" do
       string1 = "foo\nbar\nbang\n"
       string2 = "foo\nbang\n"
@@ -216,6 +224,73 @@ describe Diffy::Diff do
         expect(output).to include( "<li class=\"diff-comment\"><span>---")
         expect(output).to include( "<li class=\"diff-comment\"><span>+++")
       end
+    end
+  end
+
+  describe "options[:suppress_no_newline_marker]" do
+    let(:options) { {:suppress_no_newline_marker => true} }
+
+    it "preserves the marker by default and leaves the raw patch intact" do
+      diff = Diffy::Diff.new("before", "after")
+      expect(diff.options[:suppress_no_newline_marker]).to eq(false)
+      expect(diff.to_s).to include("\\ ")
+
+      filtered = Diffy::Diff.new("before", "after", options)
+      expect(filtered.to_s).to eq("-before\n+after\n")
+      expect(filtered.diff).to include("\\ ")
+    end
+
+    it "keeps the changed lines when only the final newline differs" do
+      ["last", "last\n"].each do |left|
+        right = left == "last" ? "last\n" : "last"
+        diff = Diffy::Diff.new(left, right, options)
+        expect(diff.to_a).to eq(["-last\n", "+last\n"])
+      end
+    end
+
+    it "keeps header and hunk information when requested" do
+      diff = Diffy::Diff.new("first\nold", "first\nnew", options.merge(:include_diff_info => true, :context => 0))
+      expect(diff.to_a.first).to match(/^--- /)
+      expect(diff.to_a[1]).to match(/^\+\+\+ /)
+      expect(diff.to_a[2]).to match(/^@@ /)
+      expect(diff.to_a[3..-1]).to eq(["-old\n", "+new\n"])
+    end
+
+    it "preserves marker-like input in the context, deletions and additions" do
+      marker = "\\ No newline at end of file"
+      left = "#{marker}\n#{marker} (old)"
+      right = "#{marker}\n#{marker} (new)"
+      diff = Diffy::Diff.new(left, right, options)
+      expect(diff.each_chunk.to_a).to eq([" #{marker}\n", "-#{marker} (old)\n", "+#{marker} (new)\n"])
+    end
+
+    it "handles translated markers without changing the comparison" do
+      diff = Diffy::Diff.new("old", "new", options.merge(:include_diff_info => true))
+      patch = "@@ -1 +1 @@\n-old\n\\ Keine neue Zeile am Dateiende.\n+new\n"
+      allow(diff).to receive(:diff).and_return(patch)
+      lines = []
+      diff.each {|line| lines << line }
+      expect(lines).to eq(["@@ -1 +1 @@\n", "-old\n", "+new\n"])
+    end
+
+    it "does not treat lines from a custom output format as unified diff markers" do
+      diff = Diffy::Diff.new("old", "new", options.merge(:include_diff_info => true))
+      allow(diff).to receive(:diff).and_return("\\ original text\n")
+      expect(diff.to_s).to eq("\\ original text\n")
+    end
+
+    it "does not leave blank lines in simple HTML in place of annotations" do
+      filtered = Diffy::Diff.new("old", "new", options)
+      terminated = Diffy::Diff.new("old\n", "new\n")
+      expect(filtered.to_s(:html_simple)).to eq(terminated.to_s(:html_simple))
+    end
+
+    it "uses the filtered lines for colored and split output" do
+      expect(Diffy::Diff.new("old", "new", options).to_s(:color)).
+        to eq("\e[31m-old\e[0m\n\e[32m+new\e[0m\n")
+      split = Diffy::SplitDiff.new("old", "new", options)
+      expect(split.left).to eq("-old\n")
+      expect(split.right).to eq("+new\n")
     end
   end
 
@@ -566,7 +641,7 @@ baz
       it "should correctly do inline hightlighting when default diff options are changed" do
         original_options = ::Diffy::Diff.default_options
         begin
-              ::Diffy::Diff.default_options.merge!(:diff => '-U0')
+              ::Diffy::Diff.default_options = original_options.merge(:diff => '-U0')
 
               s1 = "foo\nbar\nbang"
               s2 = "foo\nbar\nbangleize"

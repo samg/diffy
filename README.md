@@ -228,6 +228,20 @@ option when initializing:
 
 And even deals a bit with the formatting!
 
+### Hiding missing newline markers
+
+When comparing strings without a final newline, `diff` can add a
+`\ No newline at end of file` line after each change. To hide these
+annotations in unified output, set `:suppress_no_newline_marker => true`.
+
+    >> Diffy::Diff.new("old", "new", :suppress_no_newline_marker => true).to_s
+    => "-old\n+new\n"
+
+This works with strings and files, including `:include_diff_info => true`.
+It affects iteration and formatted output. The inputs and raw `#diff`
+remain intact, so adding a final newline still counts as a change.
+The option defaults to `false`.
+
 ### Empty Diff Behavior
 
 By default Diffy will return empty string if there are no
